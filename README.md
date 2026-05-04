@@ -1,0 +1,48 @@
+IEEE-CIS Fraud Detection
+Kaggle კომპეტიციის მიმოხილვა
+ეს პროექტი წარმოადგენს Kaggle-ის კომპეტიციის IEEE-CIS Fraud Detection გადაწყვეტას. კომპეტიციაში მონაწილეობდა Vesta Corporation-ი, რომელიც რეალურ ელექტრონულ ტრანზაქციებს ამუშავებს. ამოცანა იყო — თითოეული ტრანზაქციისთვის განვსაზღვროთ, თაღლითურია თუ არა (isFraud). შეფასება ხდებოდა ROC-AUC მეტრიკით. მონაცემები შედგებოდა ორი ფაილისგან — train_transaction.csv და train_identity.csv — რომლებიც გაერთიანდა TransactionID-ის მეშვეობით. სატრეინინგო სეტი შეიცავდა დაახლოებით 590,000 ჩანაწერს და 434 სვეტს. თაღლითური ტრანზაქციების წილი მხოლოდ დაახლოებით 3.5% იყო, რაც კლასების მნიშვნელოვან დისბალანსს ქმნიდა.
+
+ჩვენი მიდგომა პრობლემის გადასაჭრელად
+პრობლემა გადავწყვიტეთ რამდენიმე ეტაპად. პირველ რიგში გავაკეთეთ მონაცემების გაწმენდა — წავშალეთ ის სვეტები, რომლებშიც მნიშვნელობების 90%-ზე მეტი გამოტოვებული იყო, და ის სვეტები, სადაც ყველა მნიშვნელობა ერთნაირი იყო. შემდეგ გავაკეთეთ Feature Engineering — შევქმენით ახალი ნიშნები არსებული მონაცემებიდან. შემდეგ ეტაპზე გავაკეთეთ Feature Selection — შევინარჩუნეთ მხოლოდ ის სვეტები, რომლებიც train და test სეტებში საერთო იყო. ბოლოს გავტესტეთ სამი განსხვავებული მოდელი — Logistic Regression, XGBoost და LightGBM — სხვადასხვა hyperparameter-ებით. ყველა ექსპერიმენტი დავალოგეთ MLflow-ზე DagsHub-ის მეშვეობით. საბოლოო მოდელი შევინახეთ sklearn Pipeline-ად და დავარეგისტრირეთ Model Registry-ში.
+
+რეპოზიტორიის სტრუქტურა
+რეპოზიტორიაში ოთხი ძირითადი ფაილია. model_experiment_LogisticRegression.ipynb შეიცავს Logistic Regression-ის სრულ ექსპერიმენტს — Cleaning-იდან Pipeline-ის რეგისტრაციამდე. model_experiment_XGBoost.ipynb შეიცავს XGBoost-ის ექსპერიმენტს, სადაც დამატებით გავტესტეთ სხვადასხვა missing threshold-ები და Frequency Encoding. model_experiment_LightGBM.ipynb შეიცავს LightGBM-ის ექსპერიმენტს, რომელმაც საუკეთესო შედეგი მოიტანა. model_inference.ipynb შეიცავს საბოლოო პროგნოზის კოდს — Model Registry-დან მოდელის ჩამოტვირთვას, test set-ზე გაშვებას და submission.csv-ის გენერაციას.
+
+Feature Engineering
+Cleaning მიდგომები
+სამივე notebook-ში ერთნაირი cleaning პროცესი გამოვიყენეთ. პირველ რიგში წავშალეთ ის სვეტები, სადაც მნიშვნელობების 90%-ზე მეტი გამოტოვებული იყო. ამ dataset-ში V-ით დაწყებული სვეტების დიდი ნაწილი სწორედ ამ კატეგორიაში ხვდება — ასეთი სვეტები პრაქტიკულად ცარიელია და მოდელს ვერ ეხმარება. შემდეგ წავშალეთ ნულოვანი ვარიაციის სვეტები — ის სვეტები, სადაც ყველა ჩანაწერი ერთი და იმავე მნიშვნელობას შეიცავს, რაც მოდელისთვის სასარგებლო ინფორმაციას არ იძლევა. Cleaning-ის შემდეგ dataset-ი 434 სვეტიდან 422-მდე შემცირდა.
+XGBoost-ის notebook-ში დამატებით გავტესტეთ სამი სხვადასხვა threshold — 0.9, 0.8 და 0.7. მიზანი იყო გვენახა, მეტი სვეტების შენარჩუნება AUC-ს აუმჯობესებს თუ არა. შედეგმა აჩვენა, რომ 0.9 threshold ოპტიმალურია — დამატებითი სვეტების შენარჩუნება noise-ს ამატებს და AUC-ს არ აუმჯობესებს.
+კატეგორიული ცვლადების რიცხვითში გადაყვანა
+კატეგორიული სვეტებისთვის გამოვიყენეთ OrdinalEncoder, რომელიც თითოეულ კატეგორიას რიცხვით კოდს ანიჭებს. განსაკუთრებით მნიშვნელოვანი პარამეტრი იყო handle_unknown='use_encoded_value' — ეს ნიშნავს, რომ test სეტში ისეთი კატეგორიები, რომლებიც train სეტში არ გვინახავს, ავტომატურად კოდდება -1-ად და შეცდომა არ იწვევს. Logistic Regression-ისთვის დამატებით StandardScaler გამოვიყენეთ, რადგან LR gradient descent-ზე მუშაობს და unscaled feature-ები კონვერგენციას ანელებს. XGBoost-ს და LightGBM-ს scaling არ სჭირდება, რადგან tree-based მოდელებია.
+NaN მნიშვნელობების დამუშავება
+რიცხვითი სვეტების გამოტოვებული მნიშვნელობები შევავსეთ median-ით — SimpleImputer(strategy='median'). Median უფრო robust-ია outlier-ების მიმართ ვიდრე mean, განსაკუთრებით ტრანზაქციის თანხის მსგავს skewed სვეტებში. კატეგორიული სვეტებისთვის გამოვიყენეთ most_frequent სტრატეგია — ყველაზე გავრცელებული მნიშვნელობით შევსება. ყველა imputation ხდება Pipeline-ის შიგნით, train data-ზე fit-ებული transformer-ებით, რაც data leakage-ს გამორიცხავს.
+Feature Engineering
+სამივე მოდელში შევქმენით ერთი ძირითადი ახალი ნიშანი — TransactionAmt_log, ანუ ტრანზაქციის თანხის ლოგარითმი (np.log1p). TransactionAmt სვეტს ძლიერ skewed განაწილება აქვს — ბევრი მცირე თანხა და ცოტა ძალიან დიდი. log-transform ამ განაწილებას ნორმალიზებს და მოდელს უადვილებს pattern-ების პოვნას, განსაკუთრებით Logistic Regression-ისთვის, რომელიც ასეთ skewed მნიშვნელობებს ცუდად ართმევს.
+XGBoost-ის notebook-ში დამატებით გავტესტეთ Frequency Encoding card1 სვეტზე — თითოეული ბარათის გამოჩენის სიხშირე feature-ად გამოვიყენეთ, იმ იდეიდან გამომდინარე, რომ ხშირად გამოყენებული ბარათები სხვაგვარ რისკს ატარებენ. შედეგი OrdinalEncoder-ის მსგავსი იყო, რადგან XGBoost tree-based მოდელია და კარდინალობაზე ნაკლებად მგრძნობიარეა.
+
+Feature Selection
+სამივე notebook-ში Feature Selection ასე გაკეთდა — train და test სეტების საერთო სვეტები შევინარჩუნეთ. Identity ფაილი მხოლოდ ნაწილ ტრანზაქციებს შეესაბამება, ამიტომ merge-ის შემდეგ test სეტში ზოგი სვეტი შეიძლება საერთოდ არ იყოს. ამ გამოსარიცხად გამოვიყენეთ მხოლოდ ის სვეტები, რომლებიც ორივე სეტში გვხვდება. შედეგად 421 feature დარჩა მოდელების სასწავლებლად.
+
+Training
+Logistic Regression
+Logistic Regression-ი გამოვიყენეთ როგორც baseline — რათა გვენახა, რა შედეგს იძლევა მარტივი linear მოდელი და რამდენად სჯობს მას boosting. ორი კონფიგურაცია გავტესტეთ. Baseline კონფიგურაციაში C=1.0 და solver='lbfgs' გამოვიყენეთ, 5-fold CV-ით მიღებული AUC დაახლოებით 0.88 იყო. Tuned კონფიგურაციაში C=0.1 გამოვიყენეთ — ეს ნიშნავს ძლიერ regularization-ს, 3-fold CV AUC დაახლოებით 0.87 იყო.
+Logistic Regression სხვა მოდელებს ჩამორჩება, რადგან linear decision boundary-ს იყენებს. თაღლითობა კი ძალიან non-linear მოვლენაა — ბარათის ტიპი, ტრანზაქციის დრო, თანხა, მოწყობილობა ერთდროულად მოქმედებს რთული interactions-ებით. LR ამ კომბინაციებს ვერ capture-ს ახდენს. C=0.1 კიდევ უფრო ამცირებს coefficients-ებს, რაც underfitting-ს იწვევს.
+XGBoost
+XGBoost gradient boosting-ის მეთოდია — ხეებს თანმიმდევრულად ამატებს და ყოველი ახალი ხე წინა ხის შეცდომებს სწავლობს. Baseline კონფიგურაციაში n_estimators=200, max_depth=6 და learning_rate=0.1 გამოვიყენეთ, 5-fold CV AUC დაახლოებით 0.924 იყო. Tuned კონფიგურაციაში n_estimators=500, max_depth=10 და learning_rate=0.05 გამოვიყენეთ, 3-fold CV AUC დაახლოებით 0.926 იყო.
+XGBoost-ის notebook-ში დამატებით სამი missing threshold-ი გავტესტეთ — 0.9, 0.8 და 0.7. მიზანი იყო გვენახა, მეტი სვეტების შენარჩუნება AUC-ს გააუმჯობესებდა თუ არა. 0.9 threshold საუკეთესო შედეგს იძლეოდა — 0.8 და 0.7 threshold-ებზე AUC მსგავსი ან ოდნავ დაბალი იყო. ასევე Frequency Encoding-ი გავტესტეთ card1 სვეტზე, თუმცა მნიშვნელოვანი გაუმჯობესება არ გამოვიდა.
+LightGBM
+LightGBM XGBoost-ის მსგავსი gradient boosting მეთოდია, მაგრამ leaf-wise tree growth-ს იყენებს XGBoost-ის level-wise-ის ნაცვლად. ეს ნიშნავს, რომ LightGBM ყოველ ნაბიჯზე ყველაზე დიდი error-ის მქონე ფოთოლს ყოფს, რაც უფრო ეფექტიანია. Baseline კონფიგურაციაში n_estimators=200, learning_rate=0.1 და num_leaves=31 გამოვიყენეთ, 5-fold CV AUC დაახლოებით 0.926 იყო. Tuned კონფიგურაციაში n_estimators=500, learning_rate=0.05 და num_leaves=64 გამოვიყენეთ, 3-fold CV AUC დაახლოებით 0.929 იყო.
+Hyperparameter ოპტიმიზაციის მიდგომა
+ყველა მოდელისთვის გამოვიყენეთ StratifiedKFold Cross Validation. Baseline runs-ებისთვის 5-fold CV გამოვიყენეთ, რაც უფრო საიმედო შეფასებას იძლევა. Tuned runs-ებისთვის 3-fold CV გამოვიყენეთ სისწრაფისთვის. Stratified CV კრიტიკულია imbalanced dataset-ზე — უზრუნველყოფს, რომ თაღლითური ტრანზაქციების დაახლოებით 3.5%-იანი წილი ყველა fold-ში ერთნაირი იყოს. ჩვეულებრივი CV-ით შეიძლება ზოგი fold-ი fraud-ის გარეშე დარჩეს.
+Baseline-დან Tuned კონფიგურაციებზე გადასვლისას n_estimators 200-დან 500-მდე გავზარდეთ, learning_rate 0.1-დან 0.05-მდე შევამცირეთ, LightGBM-ში num_leaves 31-დან 64-მდე გავზარდეთ, XGBoost-ში max_depth 6-დან 10-მდე გავზარდეთ. ნელი learning_rate მეტ ხეებთან კომბინაციაში ჩვეულებრივ უკეთეს შედეგს იძლევა, რადგან მოდელი ყოველ ნაბიჯზე ფრთხილად სწავლობს და overfitting-ს ერიდება.
+საბოლოო მოდელის შერჩევის დასაბუთება
+საბოლოო მოდელად LightGBM Tuned Pipeline შევარჩიეთ, რომელმაც ყველაზე მაღალი CV AUC მოიტანა (დაახლოებით 0.929) და Kaggle-ის Public Score-ზე 0.9364 მიაღწია. LightGBM XGBoost-ს სჯობს, რადგან leaf-wise growth უფრო ეფექტურია ღრმა feature interaction-ების capture-ისთვის, NaN მნიშვნელობებს ნატიურად ართმევს დამატებითი preprocessing-ის გარეშე და სიჩქარით XGBoost-ს სჯობს Kaggle-ის გარემოში. Logistic Regression-ი baseline-ად კარგია, მაგრამ fraud detection-ისთვის linear model საკმარისი არ არის — 0.88 vs 0.929 სხვაობა სწორედ ამ structural შეზღუდვას ასახავს.
+
+MLflow Tracking
+MLflow ექსპერიმენტების ბმული
+DagsHub: https://dagshub.com/adane21/ML-IEEE-CIS-Fraud-Detection.mlflow
+ჩაწერილი მეტრიკების აღწერა
+ყველა run-ში ჩაწერილია auc_mean — Cross Validation-ის საშუალო AUC-ROC, რომელიც მოდელის შეფასების მთავარი მეტრიკაა. ასევე ჩაწერილია auc_std — CV AUC-ის სტანდარტული გადახრა, რომელიც გვიჩვენებს, რამდენად სტაბილურია მოდელი სხვადასხვა fold-ებზე. Cleaning run-ებში ჩაწერილია dropped_cols — წაშლილი სვეტების რაოდენობა და missing_threshold — გამოყენებული threshold. Feature Selection run-ებში ჩაწერილია num_features — Feature Selection-ის შემდეგ დარჩენილი სვეტების რაოდენობა. Feature Engineering run-ებში ჩაწერილია log_transform პარამეტრი, რომელიც ადასტურებს TransactionAmt_log ნიშნის შექმნას.
+ექსპერიმენტები სამ ჯგუფადაა დაყოფილი — LogisticRegression_Training, XGBoost_Training და LightGBM_Training. თითოეულ ექსპერიმენტში run-ები შეესაბამება pipeline-ის ეტაპებს — Cleaning, Feature Engineering, Feature Selection, Baseline და Tuned training runs.
+საუკეთესო მოდელის შედეგები
+საუკეთესო მოდელი — LightGBM Tuned Pipeline — დარეგისტრირდა MLflow Model Registry-ში სახელით Best_Fraud_Model (Version 1). model_inference.ipynb-ში პირდაპირ Model Registry-დან ჩამოიტვირთება და test set-ზე გაეშვება preprocessing-ის გარეშე, რადგან Pipeline-ი ყველა საჭირო ნაბიჯს თავისით ასრულებს. Kaggle-ზე Public Score შეადგინა 0.9364, ხოლო Private Score — 0.9028.
